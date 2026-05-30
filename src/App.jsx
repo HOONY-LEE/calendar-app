@@ -4,7 +4,6 @@ import { useEvents } from './hooks/useEvents';
 import { dateKey } from './utils';
 import Header from './components/Header';
 import Calendar from './components/Calendar';
-import EventsPanel from './components/EventsPanel';
 import EventModal from './components/EventModal';
 
 export default function App() {
@@ -13,10 +12,8 @@ export default function App() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingKey, setEditingKey] = useState(null);
   const [editingIndex, setEditingIndex] = useState(null);
-
-  const selectedKey = dateKey(selectedDate);
-  const selectedEvents = events[selectedKey] || [];
 
   const handlePrev = useCallback(() => {
     setCurrentDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1));
@@ -33,43 +30,51 @@ export default function App() {
 
   const handleSelectDate = useCallback((date) => {
     setSelectedDate(date);
-    setCurrentDate(new Date(date.getFullYear(), date.getMonth(), 1));
   }, []);
 
   const handleOpenAdd = useCallback(() => {
+    setEditingKey(null);
     setEditingIndex(null);
     setModalOpen(true);
   }, []);
 
-  const handleOpenEdit = useCallback((index) => {
+  const handleEditEvent = useCallback((key, index) => {
+    const [y, m, d] = key.split('-').map(Number);
+    setSelectedDate(new Date(y, m - 1, d));
+    setEditingKey(key);
     setEditingIndex(index);
     setModalOpen(true);
   }, []);
 
   const handleSave = useCallback((event) => {
+    const key = editingKey || dateKey(selectedDate);
     if (editingIndex !== null) {
-      updateEvent(selectedKey, editingIndex, event);
+      updateEvent(key, editingIndex, event);
     } else {
-      addEvent(selectedKey, event);
+      addEvent(key, event);
     }
     setModalOpen(false);
-  }, [editingIndex, selectedKey, addEvent, updateEvent]);
+  }, [editingKey, editingIndex, selectedDate, addEvent, updateEvent]);
 
   const handleDelete = useCallback(() => {
-    if (editingIndex !== null) {
-      deleteEvent(selectedKey, editingIndex);
+    if (editingKey && editingIndex !== null) {
+      deleteEvent(editingKey, editingIndex);
     }
     setModalOpen(false);
-  }, [editingIndex, selectedKey, deleteEvent]);
+  }, [editingKey, editingIndex, deleteEvent]);
+
+  const editingEvent = editingKey && editingIndex !== null
+    ? (events[editingKey] || [])[editingIndex]
+    : null;
 
   return (
-    <div className="max-w-[480px] md:max-w-[900px] lg:max-w-[1040px] mx-auto p-4 md:p-6 lg:p-8
-      min-h-dvh md:grid md:grid-cols-[1fr_320px] lg:grid-cols-[1fr_360px] md:gap-4 md:items-start md:content-start">
+    <div className="h-dvh flex flex-col overflow-hidden bg-white dark:bg-[#1C1C1E] text-gray-900 dark:text-gray-100 transition-colors">
       <Header
         currentDate={currentDate}
         onPrev={handlePrev}
         onNext={handleNext}
         onToday={handleToday}
+        onAdd={handleOpenAdd}
         dark={dark}
         onToggleTheme={toggleTheme}
       />
@@ -78,18 +83,12 @@ export default function App() {
         selectedDate={selectedDate}
         events={events}
         onSelectDate={handleSelectDate}
+        onEditEvent={handleEditEvent}
       />
-      <div className="mt-4 md:mt-0 md:sticky md:top-6">
-        <EventsPanel
-          selectedDate={selectedDate}
-          events={selectedEvents}
-          onAdd={handleOpenAdd}
-          onEdit={handleOpenEdit}
-        />
-      </div>
       <EventModal
         open={modalOpen}
-        event={editingIndex !== null ? selectedEvents[editingIndex] : null}
+        event={editingEvent}
+        selectedDate={selectedDate}
         onSave={handleSave}
         onDelete={handleDelete}
         onClose={() => setModalOpen(false)}

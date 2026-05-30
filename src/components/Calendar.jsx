@@ -1,66 +1,126 @@
-import { dateKey, getCalendarDays } from '../utils';
+import { dateKey, formatDateLabel, formatTime, getCalendarDays, EVENT_COLORS } from '../utils';
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
-export default function Calendar({ currentDate, selectedDate, events, onSelectDate }) {
+export default function Calendar({ currentDate, selectedDate, events, onSelectDate, onEditEvent }) {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
   const days = getCalendarDays(year, month);
   const todayKey = dateKey(new Date());
-  const selectedKey = dateKey(selectedDate);
+  const weeks = [];
+  for (let i = 0; i < days.length; i += 7) {
+    weeks.push(days.slice(i, i + 7));
+  }
 
   return (
-    <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl p-4 md:p-5 shadow-sm dark:shadow-none transition-colors">
-      <div className="grid grid-cols-7 mb-2">
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      {/* Weekday headers */}
+      <div className="grid grid-cols-7 border-b border-gray-200 dark:border-[#38383A] shrink-0">
         {WEEKDAYS.map((d, i) => (
           <div
             key={d}
-            className={`text-center text-[13px] font-medium py-2
-              ${i === 0 ? 'text-red-500/70' : i === 6 ? 'text-blue-500/70' : 'text-gray-400 dark:text-gray-500'}`}
+            className={`text-center text-[13px] font-medium py-1.5
+              ${i >= 5 ? 'text-gray-400 dark:text-gray-500' : 'text-gray-500 dark:text-gray-400'}`}
           >
             {d}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-[2px]">
-        {days.map(({ date, otherMonth }, i) => {
-          const key = dateKey(date);
-          const dayOfWeek = date.getDay();
-          const isToday = key === todayKey;
-          const isSelected = key === selectedKey;
-          const dayEvents = events[key] || [];
 
-          return (
-            <button
-              key={i}
-              onClick={() => onSelectDate(date)}
-              className={`aspect-square flex flex-col items-center justify-center rounded-xl cursor-pointer
-                transition-all active:scale-[0.93] gap-[3px]
-                ${otherMonth ? 'opacity-30' : ''}
-                ${isSelected && !isToday ? 'bg-blue-500/10 dark:bg-blue-500/15' : 'hover:bg-gray-100 dark:hover:bg-white/5'}
-                ${!otherMonth && dayOfWeek === 0 ? 'text-red-500 dark:text-red-400' : ''}
-                ${!otherMonth && dayOfWeek === 6 ? 'text-blue-500 dark:text-blue-400' : ''}
-                ${otherMonth && dayOfWeek === 0 ? 'text-red-500' : ''}
-                ${otherMonth && dayOfWeek === 6 ? 'text-blue-500' : ''}
-              `}
-            >
-              <span
-                className={`text-[15px] leading-none
-                  ${isToday
-                    ? 'bg-blue-500 text-white w-8 h-8 flex items-center justify-center rounded-full font-semibold'
-                    : ''
-                  }`}
-              >
-                {date.getDate()}
-              </span>
-              <div className="flex gap-[3px] h-[5px]">
-                {dayEvents.slice(0, 3).map((e, j) => (
-                  <div key={j} className="w-[5px] h-[5px] rounded-full" style={{ background: e.color }} />
-                ))}
-              </div>
-            </button>
-          );
-        })}
+      {/* Calendar grid */}
+      <div
+        className="flex-1 grid min-h-0"
+        style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+      >
+        {weeks.map((week, wi) => (
+          <div
+            key={wi}
+            className="grid grid-cols-7 border-b border-gray-100 dark:border-[#2C2C2E] last:border-b-0 min-h-0"
+          >
+            {week.map(({ date, otherMonth }, di) => {
+              const key = dateKey(date);
+              const isToday = key === todayKey;
+              const dayEvents = events[key] || [];
+              const sorted = [...dayEvents].sort((a, b) => {
+                if (!a.time && b.time) return -1;
+                if (a.time && !b.time) return 1;
+                if (!a.time && !b.time) return 0;
+                return a.time.localeCompare(b.time);
+              });
+
+              return (
+                <div
+                  key={di}
+                  onClick={() => onSelectDate(date)}
+                  className={`border-r border-gray-100 dark:border-[#2C2C2E] last:border-r-0
+                    cursor-pointer hover:bg-gray-50/50 dark:hover:bg-white/[0.02] transition-colors
+                    flex flex-col min-h-0 overflow-hidden pt-1`}
+                >
+                  {/* Date label */}
+                  <div className={`text-right pr-1.5 pl-1 mb-0.5 shrink-0 ${otherMonth ? 'opacity-35' : ''}`}>
+                    {isToday ? (
+                      <span className="bg-red-500 text-white min-w-[24px] h-[24px] px-1.5 rounded-full
+                        text-[12px] font-semibold inline-flex items-center justify-center">
+                        {formatDateLabel(date)}
+                      </span>
+                    ) : (
+                      <span className="text-[13px] text-gray-700 dark:text-gray-300">
+                        {formatDateLabel(date)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Events */}
+                  <div className={`flex flex-col gap-px px-0.5 overflow-hidden min-h-0 ${otherMonth ? 'opacity-35' : ''}`}>
+                    {sorted.slice(0, 3).map((event, ei) => {
+                      const colors = EVENT_COLORS[event.color] || EVENT_COLORS['#FF3B30'];
+                      const isAllDay = !event.time;
+
+                      if (isAllDay) {
+                        return (
+                          <button
+                            key={ei}
+                            onClick={(e) => { e.stopPropagation(); onEditEvent(key, dayEvents.indexOf(event)); }}
+                            className="flex items-center gap-1 px-1 py-[1px] rounded text-left w-full shrink-0
+                              cursor-pointer hover:opacity-80 transition-opacity"
+                            style={{ background: colors.bg }}
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: colors.dot }} />
+                            <span className="text-[11px] font-medium truncate" style={{ color: colors.text }}>
+                              {event.title}
+                            </span>
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <button
+                          key={ei}
+                          onClick={(e) => { e.stopPropagation(); onEditEvent(key, dayEvents.indexOf(event)); }}
+                          className="flex items-center gap-1 px-1 py-[1px] rounded text-left w-full shrink-0
+                            cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: colors.dot }} />
+                          <span className="text-[11px] text-gray-800 dark:text-gray-200 truncate flex-1 min-w-0">
+                            {event.title}
+                          </span>
+                          <span className="text-[10px] text-gray-400 dark:text-gray-500 shrink-0 whitespace-nowrap">
+                            {formatTime(event.time)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {sorted.length > 3 && (
+                      <span className="text-[10px] text-gray-400 dark:text-gray-500 px-1 shrink-0">
+                        +{sorted.length - 3}개 더보기
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
     </div>
   );
